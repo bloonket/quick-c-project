@@ -8,7 +8,8 @@
 
 // Runs in the main thread. Splits a buffer into 24-byte messages, decodes each one
 // and pushes it into the ring. decode_and_push could be a more self explanatory name.
-// If the ring is full, replay waits (a file can wait) and UDP drops and counts (it can't).
+// If the ring is full: a file just sits on the disk, so replay waits for free space. Network packets
+// keep coming whether we are ready or not, so UDP throws the message away and counts it as lost.
 void feed_buffer(struct spsc_ring *r, const uint8_t *buf, size_t len,
                  enum full_policy policy, const atomic_int *running,
                  struct feed_stats *st) {
@@ -43,7 +44,7 @@ int replay_file(const char *path, struct spsc_ring *r,
     FILE *f = fopen(path, "rb"); // rb = read, binary (raw bytes, not text)
     if (!f) { // NULL means it couldn't be opened
         perror(path); // prints the path and the reason
-        return -1; // nothing to clean up yet 
+        return -1; // the file never opened, so there is nothing to close
     }
     
     // 256 messages at a time keeps memory use small. A multiple of the message size, so a
@@ -51,11 +52,13 @@ int replay_file(const char *path, struct spsc_ring *r,
     uint8_t buf[MD_MSG_SIZE * 256]; // uint8_t = exactly one byte, so this is 6144 bytes
     size_t n; // how many bytes we actually got
     while (atomic_load(running) && (n = fread(buf, 1, sizeof(buf), f)) > 0) // until Ctrl-C or nothing left to read
-        feed_buffer(r, buf, n, FULL_WAIT, running, st); // FULL_WAIT: a file can wait, so nothing is lost
+        feed_buffer(r, buf, n, FULL_WAIT, running, st); // FULL_WAIT: if the ring is full, wait for space instead of throwing messages away
 
-    int err = ferror(f); // fread returns 0 for both "end of file" and "error", so check which one it was. Yeah, generally I could imagine there should be a differnrence between end of file and error?
+    // The loop stops when fread returns 0, but that can mean "finished" (good) or "reading failed" (bad).
+    // ferror tells which one it was: 0 = no error
+    int err = ferror(f);
     if (err) perror(path); // it was an error
-    fclose(f); // always close the file, also after an error
+    fclose(f); // we opened it, so we give it back to the OS, no matter if reading worked
     return err ? -1 : 0; // 0 = whole file read (or stopped by Ctrl-C)
 }
 
@@ -73,7 +76,7 @@ int udp_open(uint16_t port) {
     // This wakes it up every 200 ms so the loop can check.
     struct timeval tv = {.tv_sec = 0, .tv_usec = 200 * 1000};
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
-        perror("setsockopt"); // before close, because close could overwrite the error
+        perror("setsockopt"); // print the reason first: it is stored in errno, and close could overwrite it
         close(fd); // then close
         return -1; // without the timeout Ctrl-C could hang, so failure
     }
@@ -86,7 +89,7 @@ int udp_open(uint16_t port) {
     // bind claims the port, and fails if it is already taken. It accepts many address types
     // through one generic pointer, so we cast ours and pass its real size.
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); //  before close, because close could overwrite the error
+        perror("bind"); // same here, print the reason first
         close(fd); //then close
         return -1; // the caller stops here
     }
