@@ -4,12 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
+//idk if i have anything to say about this, probably should have
 void norm_init(struct normalizer *n) {
     memset(n, 0, sizeof(*n));
 }
 
+//ok why is this the way it is?
 void norm_apply(struct normalizer *n, const struct md_msg *m) {
-    /* The cast keeps the comparison correct when seq wraps at 2^32. */
     if (n->have_seq && m->seq != (uint32_t)(n->last_seq + 1)) n->gaps++;
     n->last_seq = m->seq;
     n->have_seq = 1;
@@ -33,12 +34,12 @@ void norm_apply(struct normalizer *n, const struct md_msg *m) {
         level->valid = 0;
         break;
     case MSG_TRADE:
-        /* Trades don't move the book in this toy model; just counted. */
         break;
     }
     n->msgs++;
 }
 
+//for printing result of the normalization aka translation aka whatsup
 void norm_print_summary(const struct normalizer *n) {
     int active = 0;
     for (int i = 0; i < MAX_SYMBOLS; i++)

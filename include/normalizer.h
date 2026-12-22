@@ -20,10 +20,10 @@ struct symbol_book {
 
 struct normalizer {
     struct symbol_book books[MAX_SYMBOLS];
-    uint64_t msgs;     /* messages applied */
-    uint64_t gaps;     /* sequence discontinuities, not messages missed */
-    uint64_t rejected; /* symbol_id out of range */
-    uint32_t last_seq; /* seq is per feed, so it is tracked here, not per book */
+    uint64_t msgs;     
+    uint64_t gaps;    
+    uint64_t rejected; 
+    uint32_t last_seq; 
     int      have_seq;
 };
 

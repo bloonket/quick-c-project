@@ -1,12 +1,16 @@
 # Welcome
 
-I will showcase my newly gained knowledge of C for networks on this repo. To showcase it, I will handwrite comments explaining functions, and why I think they are done the way they are, and if I can see any improvements on them. The code itself is AI due to me creating this in 1 day and not having written pure C ever before.
+I will showcase my knowledge of C for networks on this repo. I will handwrite comments explaining the code, and why I think its the way it is, and if I can see any improvements or think is odd. The code itself is AI due to me creating this in 1 day and not having written pure C ever before. All the comments are by hand, and my conclusions.
 
-From my understanding, the code should be as fast, accurate and predicatble as possible. And of course, the datastream should be turned to fast, accurate and predictable output.
+The project itself is a UDP data feed normalizer, with a lock-free SPSC ring buffer between the I/O thread and the normalizer thread.
+Less of a term jungle to say it: A translator for a datastream coming from an unreliable and unordered but fast data stream (UDP data stream) with a lock-free Single-Producer Single-Consumer ring buffer to have one thread drain the socket, and another one to parse and update state to avoid mutex stalls etc. which could happen in Multi-Producer Multi-Consumer queue. C11 was chosen, as it seems to be a good default for stable C systems on linux, and due to it having atomics and alignemnt.
+
+From my understanding, the code should be as fast, accurate and predicatble as possible for maximum stability and usability, so my comments will be regarding that + understanding the logic.
+
 
 ---
 
-AI slop description, not done by me, but gives good info of what was done(or at least attempted here) 
+AI slop description + run instrcutions, not done by me, but gives good info of what was done(or at least attempted here) 
 
 # The Project
 
