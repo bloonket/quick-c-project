@@ -1,4 +1,5 @@
-#undef NDEBUG /* these tests are asserts; never compile them out */
+// Make sure asserts are always on, they are the tests
+#undef NDEBUG
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>
@@ -9,12 +10,13 @@
 
 static struct spsc_ring g_ring;
 
+// Makes a test message. The price depends on seq, so we can spot a half-written message
 static struct md_msg mk(uint32_t seq) {
     struct md_msg m = {0};
     m.magic = MSG_MAGIC;
     m.seq = seq;
     m.type = MSG_ADD;
-    m.price = (int64_t)seq * 3; /* lets the stress test spot torn messages */
+    m.price = (int64_t)seq * 3;
     m.qty = 1;
     return m;
 }
@@ -24,19 +26,21 @@ static int push_seq(struct spsc_ring *r, uint32_t seq) {
     return spsc_push(r, &m);
 }
 
+// Test 1: the basic rules of the ring, with one thread
 static void test_single_thread(void) {
     struct spsc_ring *r = &g_ring;
     struct md_msg out;
     spsc_init(r);
+    // A new ring is empty, and popping from it fails
     assert(spsc_size(r) == 0);
     assert(spsc_pop(r, &out) == -1);
 
-    /* Fill to capacity-1; the next push must fail */
+    // It holds exactly 1023 messages, and one more is refused
     for (uint32_t i = 0; i < SPSC_CAPACITY - 1; i++) assert(push_seq(r, i) == 0);
     assert(spsc_size(r) == SPSC_CAPACITY - 1);
     assert(push_seq(r, 9999) == -1);
 
-    /* Pop half, refill so the indices wrap, then check FIFO order throughout */
+    // Pop half and refill, so the ring wraps around. Messages must still come out in order
     uint32_t half = (SPSC_CAPACITY - 1) / 2;
     for (uint32_t i = 0; i < half; i++) {
         assert(spsc_pop(r, &out) == 0);
@@ -51,6 +55,7 @@ static void test_single_thread(void) {
     assert(spsc_size(r) == 0);
 }
 
+// The second thread in test 2: pushes 1 million messages, retries when the ring is full
 static void *producer(void *arg) {
     (void)arg;
     for (uint32_t i = 0; i < STRESS_MSGS; i++)
@@ -58,7 +63,8 @@ static void *producer(void *arg) {
     return NULL;
 }
 
-/* Two real threads: every message arrives once, in order, and intact. */
+
+// Test 2: both threads at full speed. Every message must arrive once, in order and complete
 static void test_two_threads(void) {
     spsc_init(&g_ring);
     pthread_t t;

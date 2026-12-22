@@ -7,7 +7,7 @@ import struct
 import time
 
 MAGIC = 0x4D444E31
-MSG = struct.Struct("<IIHBBqI")  # 24 bytes, little-endian; see protocol.h
+MSG = struct.Struct("<IIHBBqI")
 
 
 def main():
@@ -19,19 +19,18 @@ def main():
                     help="also send the messages to this localhost UDP port")
     args = ap.parse_args()
 
-    rng = random.Random(42)  # fixed seed: the same arguments give the same feed
+    rng = random.Random(42)
     msgs = []
     seq = 1
     gaps = 0
     for i in range(args.count):
         sym = rng.randrange(args.symbols)
         mtype = rng.choice([1, 1, 2, 2, 3, 4])
-        flags = rng.randrange(2)  # 0=bid, 1=ask
-        price = 1000000 + sym * 100 + rng.randrange(50)  # fixed-point
+        flags = rng.randrange(2)
+        price = 1000000 + sym * 100 + rng.randrange(50)
         qty = rng.randrange(1, 100)
         msgs.append(MSG.pack(MAGIC, seq, sym, mtype, flags, price, qty))
         seq += 1
-        # Occasional sequence gap; not after the last message, where it is invisible
         if i < args.count - 1 and rng.random() < 0.002:
             seq += rng.randrange(1, 5)
             gaps += 1
