@@ -53,3 +53,8 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Project outputs
+/project
+/test_ring
+/feed.bin
