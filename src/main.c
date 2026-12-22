@@ -13,18 +13,21 @@
 #include "normalizer.h"
 #include "spsc_ring.h"
 
-//top level variables, why?
+//top level variables (static to this file though), beacuse both threads need them. Could be placed in a struct and be passed trough the thread's arg.
 static struct spsc_ring g_ring;
 static struct normalizer g_norm;
+//why? what for? why atomic int?
 static atomic_int g_running = 1;
 static atomic_int g_producer_done = 0;
 
-static void on_sigint(int sig) { //this will ah what a helper for what
+//shouldnt we remove this? Or is this for comfyness of use?
+static void on_sigint(int sig) { 
     (void)sig;
     atomic_store(&g_running, 0);
 }
 
-static void *consumer_thread(void *arg) { //this points to the tthread that consumes? so ig its the analyzer thread, werent we supposed to only have 2 threads?
+//second thread meant to consume the datastream anad analyze it?? more context??
+static void *consumer_thread(void *arg) { 
     (void)arg;
     struct md_msg m;
     for (;;) {
@@ -35,7 +38,8 @@ static void *consumer_thread(void *arg) { //this points to the tthread that cons
     }
 }
 
-static int run_udp(uint16_t port, struct feed_stats *st) { //i guess this is for what, listening it?
+//listens to the socket in the given port, waits for a packet and passes it to feed buffer (and why? also more details)
+static int run_udp(uint16_t port, struct feed_stats *st) { 
     int fd = udp_open(port);
     if (fd < 0) return -1;
     fprintf(stderr, "listening on udp port %u, Ctrl-C to stop\n", (unsigned)port);
@@ -56,57 +60,58 @@ static int run_udp(uint16_t port, struct feed_stats *st) { //i guess this is for
     return rc;
 }
 
-static int usage(const char *prog) { //and this is for what :D
+//prints 2 for incorrect run when program is ran wrongly, awesome.
+static int usage(const char *prog) { 
     fprintf(stderr, "usage: %s --replay FILE | --udp PORT\n", prog);
     return 2;
 }
 
-
-
+//entrypoint for the project
 int main(int argc, char **argv) {
-    if (argc != 3) return usage(argv[0]); //why?
+    if (argc != 3) return usage(argv[0]); //quit if anything is wrong with the arguments to avoid unpredictable behavior
 
     const char *replay = NULL; //constant pointer defenition for the replay for what??
-    uint16_t port = 0; //port for the incoming datastream??
-    if (!strcmp(argv[1], "--replay")) { //wtf going on here :D
-        replay = argv[2];
-    } else if (!strcmp(argv[1], "--udp")) {
-        char *end;  //last char of the stream? Or the section of the stream?
+    uint16_t port = 0; //port for the incoming datastream, need more context about why  uint16_t fits because ports go up to 65535.
+    if (!strcmp(argv[1], "--replay")) { //string comparison, why? To decide what the program will do based on the input?
+        replay = argv[2]; //what is this replay for?
+    } else if (!strcmp(argv[1], "--udp")) { //another string comparison, why?
+        char *end;  //sorry, i still dont get what this is for, im guessing the next operations are for it, to print something to communicate something :D
         long v = strtol(argv[2], &end, 10);
         if (*end != '\0' || v < 1 || v > 65535) {
             fprintf(stderr, "invalid port: %s\n", argv[2]);
             return 2;
         }
-        port = (uint16_t)v;
+        port = (uint16_t)v; //yeah also these, what are we up to 
     } else {
-        return usage(argv[0]);
+        return usage(argv[0]); //and this, what are we up to
     }
     
-    //what are these for :D
+    //sig int instead of quitting the program, should we also talk more details here?
     struct sigaction sa = {0};
     sa.sa_handler = on_sigint;
     sigemptyset(&sa.sa_mask);
     sigaction(SIGINT, &sa, NULL);
 
+    //yeah what are these for :D
     spsc_init(&g_ring);
     norm_init(&g_norm);
 
-    pthread_t cons; //whats this for
+    pthread_t cons; //we need way more details about this thread, etc. whats going on here
     int err = pthread_create(&cons, NULL, consumer_thread, NULL);
-    if (err) {
+    if (err) { //well ok this is error handling, awesome, but what error are ew handling, if the thread fails to create for some reason?
         fprintf(stderr, "pthread_create: %s\n", strerror(err));
         return 1;
     }
 
-    //this is for printing things
+    //this is for printing things, well apparently for a lot more, lets go more into it
     struct feed_stats st = {0};
-    int rc = replay ? replay_file(replay, &g_ring, &g_running, &st)
+    int rc = replay ? replay_file(replay, &g_ring, &g_running, &st) //what is this for exacrly?
                     : run_udp(port, &st);
 
     atomic_store(&g_producer_done, 1);
     pthread_join(cons, NULL);
 
-    //yeah ig we just print the stuff
+    //printing the stuff, but we need to do it in this order, why exactly?? we can go to super nitpicky detail
     norm_print_summary(&g_norm);
     printf("dropped=%" PRIu64 " malformed=%" PRIu64 "\n", st.dropped, st.malformed);
     return rc == 0 ? 0 : 1;

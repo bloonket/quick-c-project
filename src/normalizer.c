@@ -4,17 +4,19 @@
 #include <stdio.h>
 #include <string.h>
 
-//idk if i have anything to say about this, probably should have
+//sets the whole struct to 0 (for what, what does it mean whole strcut to 0, isnt struct just copied object instead of pointed at?) more context needed
 void norm_init(struct normalizer *n) {
     memset(n, 0, sizeof(*n));
 }
 
-//ok why is this the way it is?
+//normalizes the incoming message
 void norm_apply(struct normalizer *n, const struct md_msg *m) {
+    //part 1, checks if there are any gaps (lets go into more detail)
     if (n->have_seq && m->seq != (uint32_t)(n->last_seq + 1)) n->gaps++;
     n->last_seq = m->seq;
     n->have_seq = 1;
 
+    //ig this is rejecting bad symols so huh whats up? idk 
     if (m->symbol_id >= MAX_SYMBOLS) {
         n->rejected++;
         return;
@@ -23,6 +25,7 @@ void norm_apply(struct normalizer *n, const struct md_msg *m) {
     struct book_level *level = (m->flags & MSG_FLAG_ASK) ? &b->ask : &b->bid;
     b->seen = 1;
 
+    //yeah we need to go into high deail into thsi, what it means etc.
     switch (m->type) {
     case MSG_ADD:
     case MSG_MODIFY:
@@ -36,14 +39,14 @@ void norm_apply(struct normalizer *n, const struct md_msg *m) {
     case MSG_TRADE:
         break;
     }
-    n->msgs++;
+    n->msgs++; //and yeah lets not forget to mention what this is for
 }
 
-//for printing result of the normalization aka translation aka whatsup
+//Prints the result of the normalization aka translation and how  mmany symbols appeared (why lol? for the output? is that standard fintech thingy?)
 void norm_print_summary(const struct normalizer *n) {
     int active = 0;
     for (int i = 0; i < MAX_SYMBOLS; i++)
         if (n->books[i].seen) active++;
-    printf("symbols=%d msgs=%" PRIu64 " gaps=%" PRIu64 " rejected=%" PRIu64 "\n",
+    printf("symbols=%d msgs=%" PRIu64 " gaps=%" PRIu64 " rejected=%" PRIu64 "\n", //we should probably go into detail on why the print looks like a mess like this haha
            active, n->msgs, n->gaps, n->rejected);
 }

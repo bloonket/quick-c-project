@@ -6,7 +6,7 @@ LDFLAGS := -pthread
 SRC     := src/main.c src/net_udp.c src/normalizer.c src/spsc_ring.c
 OBJ     := $(SRC:.c=.o)
 DEP     := $(OBJ:.o=.d)
-BIN     := project-md-norm
+BIN     := project
 
 .PHONY: all clean test asan tsan
 .NOTPARALLEL: # asan/tsan rely on "clean" finishing before "all"
