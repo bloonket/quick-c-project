@@ -87,7 +87,10 @@ static int run_udp(uint16_t port, struct feed_stats *st) {
         // If the ring is full, throw the message away with FULL_DROP and count it. 
         // Not everything can be caught always, so we prefer to know when we miss something 
         // rahter than it getting lost in the buffer or elsewhere.
-        // BUT if we miss a delete, or 
+        // But it's still bad to miss things, delete is the worst one to miss, due to showing a price that doesn't exist anymore
+        // add an modify are rather critical too, because its good to know about existance of a price and its current actual rate
+        // trade is the safest one to miss, because it doesn't affect this script or its behavior, but still not a good one, because it's missed information.
+        // There can be repairs done to restore accuracy of data, and also markings of possible inaccuracy, but this example doesn't do any of that, just counts how much was lost. That would be an improvement to this.
         feed_buffer(&g_ring, buf, (size_t)n, FULL_DROP, &g_running, st); 
     }
     close(fd); // give the socket back to the OS
