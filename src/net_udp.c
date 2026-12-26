@@ -31,11 +31,11 @@ void feed_buffer(struct spsc_ring *r, const uint8_t *buf, size_t len,
             // Ctrl-C was pressed while waiting
             if (!atomic_load(running)) return; // stop waiting
 
-            usleep(50); // give the consumer a moment to make room, then try again
+            usleep(50); // give the consumer a moment to make room, then try again.
         }
     }
     // Leftover bytes that don't make a full message which means it was cut off
-    if (off != len) st->malformed++; // counted once
+    if (off != len) st->malformed++; // counted once as malformed, there is difference between lost and malformed messages, while both are lost, reasoning is different, so different actions may have to be taken.
 }
 
 // For testing: a recorded file stands in for the network, so every run gets the same input
@@ -58,7 +58,7 @@ int replay_file(const char *path, struct spsc_ring *r,
     // ferror tells which one it was: 0 = no error
     int err = ferror(f);
     if (err) perror(path); // it was an error
-    fclose(f); // we opened it, so we give it back to the OS, no matter if reading worked
+    fclose(f); // we opened the file, so we give it back to the OS, no matter if reading worked
     return err ? -1 : 0; // 0 = whole file read (or stopped by Ctrl-C)
 }
 
@@ -73,7 +73,7 @@ int udp_open(uint16_t port) {
     }
     
     // Without a timeout, recvfrom could sleep forever on a quiet network and never notice Ctrl-C.
-    // This wakes it up every 200 ms so the loop can check.
+    // This wakes it up every 200 ms so the loop can check. Possible optimizations recarding the timeout timing etc.? Since the goal is to be as efficent as possible.
     struct timeval tv = {.tv_sec = 0, .tv_usec = 200 * 1000};
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
         perror("setsockopt"); // print the reason first: it is stored in errno, and close could overwrite it
@@ -89,7 +89,7 @@ int udp_open(uint16_t port) {
     // bind claims the port, and fails if it is already taken. It accepts many address types
     // through one generic pointer, so we cast ours and pass its real size.
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); // same here, print the reason first
+        perror("bind"); // print the reason first
         close(fd); //then close
         return -1; // the caller stops here
     }

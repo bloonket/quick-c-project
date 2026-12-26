@@ -48,7 +48,7 @@ void norm_apply(struct normalizer *n, const struct md_msg *m) {
     n->msgs++;
 }
 
-// Prints the counters. The number of symbols is a sanity check
+// Prints the counters
 void norm_print_summary(const struct normalizer *n) {
     int active = 0; // symbols that had at least one message
     for (int i = 0; i < MAX_SYMBOLS; i++) // checks all 256, fine because it runs once at the end
