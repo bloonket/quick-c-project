@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
         long v = strtol(argv[2], &end, 10); // 10 = normal decimal numbers
         if (*end != '\0' || v < 1 || v > 65535) { // leftover text, or not a valid port. Port 0 would mean "pick any"
             fprintf(stderr, "invalid port: %s\n", argv[2]); // show what was typed, so the typo is easy to spot
-            return 2; // used wrong
+            return 2; // 2 means used wrong
         }
         // Safe only after the range check: 70000 would silently become 4464
         port = (uint16_t)v;
@@ -136,16 +136,16 @@ int main(int argc, char **argv) {
 
     // Start the second thread. cons is the handle we use later to wait for it.
     // Arguments: handle, settings (NULL = default), function to run, its argument (NULL = none)
-    pthread_t cons; // short for consumer
+    pthread_t cons; // short for consumer, slightly questionable to shorten variable names while possibly sacrificing clarity
     int err = pthread_create(&cons, NULL, consumer_thread, NULL); // from here on two threads are running
     // Creating a thread can fail, for example if the system is out of memory or threads
     if (err) {
         fprintf(stderr, "pthread_create: %s\n", strerror(err)); // pthreads returns the error instead of setting errno, so perror wouldn't work
-        return 1; // can't do anything without the second thread
+        return 1; // can't do anything without the second thread, failed
     }
 
-    // This is where the main thread does all its work: replay the file if there is one,
-    // otherwise listen on UDP. It stays here until the input ends.
+    // This is where the main thread does all its work, during testing, replay the file
+    // otherwise listen on UDP. The main thread stays here until the input ends.
     // st counts dropped and malformed messages, rc is 0 if it went well and -1 if not.
     struct feed_stats st = {0}; // only the main thread uses it, so it doesn't have to be atomic
     int rc = replay ? replay_file(replay, &g_ring, &g_running, &st) // a ? b : c means: if a then b, else c
