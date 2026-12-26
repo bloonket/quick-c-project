@@ -3,7 +3,7 @@
 I will showcase my knowledge of C for networks on this repo. I will handwrite comments explaining the code, and why I think its the way it is, and if I can see any improvements or think something is odd. The code itself is AI due to that seemingly being the future of coding. All the comments in /src are my conclusions to showcase my thinking.
 
 The project itself is a UDP data feed normalizer, with a lock-free SPSC ring buffer between the I/O thread and the normalizer thread.
-Less of a term jungle to say it: A translator for a datastream coming from an unreliable and unordered but fast data stream (UDP data stream) with a lock-free Single-Producer Single-Consumer ring buffer to have one thread drain the socket and parse it, and another one to update the state. No Multi-Producer Multi-Consumer queue to avoid mutex stalls etc. which could happen. C11 was chosen, as it seems to be a good default for stable C systems on linux, and due to it having atomics and alignemnt which are useful.
+Less of a term jungle to say it: A translator for a fast but unreliable and unordered data stream (UDP). One thread receives the data and parses it, and another one updates the state. Between them is a lock-free Single-Producer Single-Consumer ring buffer: since only one thread writes to it and only one reads from it, it doesn't need a mutex, so neither thread gets stuck waiting for a lock. A Multi-Producer Multi-Consumer queue would work too, but it needs more coordination that there is no use for here.
 
 From my understanding, the code should be as fast, accurate and predicatble as possible for maximum stability and usability, so my comments will be regarding that in addition to showing my understanding of the code.
 
@@ -39,6 +39,8 @@ the first one to print the summary.
     ./project --udp 9999
     python3 tools/gen_feed.py --udp 9999 --count 10000
 
+Then press Ctrl-C in the first one to print the summary.
+
 ## Tests and sanitizers
 
     make test   # ring unit test + two-thread stress test (1M messages)
@@ -47,7 +49,6 @@ the first one to print the summary.
 
 `asan` and `tsan` leave an instrumented `project` behind, so you can replay
 a feed through it. Run `make clean` before returning to a normal build.
-
 
 ## Scope
 
