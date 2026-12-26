@@ -27,7 +27,7 @@
 
 // These variables are global because both threads need them (static so only this file can see
 // them). They could also go in a struct and be passed through the thread's arg.
-static struct spsc_ring g_ring; // the queue between the threads
+static struct spsc_ring g_ring; // the ring queue between the threads
 static struct normalizer g_norm; // the results: book + counters
 
 // Stop flags, each set in one place and read in another. 
@@ -39,17 +39,17 @@ static atomic_int g_producer_done = 0; // g_producer_done = 1: nothing more will
 // Runs on Ctrl-C. Only sets a flag, so the loops can finish cleanly and we still get the
 // summary. Without it, Ctrl-C would kill the program and lose what is left in the ring.
 static void on_sigint(int sig) { 
-    (void)sig; // unused on purpose, avoids a compiler warning (we only catch one signal)
+    (void)sig; // unused, avoids a compiler warning
     atomic_store(&g_running, 0); // the only thing we do, because very little is safe to do in a signal handler
 }
 
-// The second thread (consumer): empties the ring, naps for 100 us, repeats.
+// The second thread (consumer): empties the ring, naps, repeats.
 // Only this thread writes the ring's head and g_norm while it is running.
 static void *consumer_thread(void *arg) { 
     (void)arg; // pthreads requires this parameter, but we use the globals instead
     struct md_msg m; // each message is copied here, so its slot in the ring is free again right away
     for (;;) { // loop forever, the way out is the return below
-        // Read the flag BEFORE emptying the ring. The other way round, a message could arrive
+        // Read the flag before emptying the ring. The other way round, a message could arrive
         // right after emptying and just before the flag is set, and it would be lost.
         int done = atomic_load(&g_producer_done); // remember it for the check below
         while (spsc_pop(&g_ring, &m) == 0) norm_apply(&g_norm, &m); // 0 = got a message, keep going until the ring is empty
@@ -66,7 +66,7 @@ static int run_udp(uint16_t port, struct feed_stats *st) {
     fprintf(stderr, "listening on udp port %u, Ctrl-C to stop\n", (unsigned)port); // stderr, so status messages don't mix with the results
 
     int rc = 0; // result: 0 = fine so far
-    uint8_t buf[65536]; // bigger than any UDP packet, so nothing gets cut off
+    uint8_t buf[65536]; // bigger than any UDP packet, so nothing gets cut off, could be just exactly the size of biggest possible buffer, but defenietly bigger is fine too.
     while (atomic_load(&g_running)) { // until Ctrl-C
         ssize_t n = recvfrom(fd, buf, sizeof(buf), 0, NULL, NULL); // waits for one packet, n = its size in bytes. NULLs = we don't need to know who sent it
         if (n < 0) { // ssize_t can be negative (size_t can't), which is how errors are reported
