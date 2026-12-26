@@ -31,7 +31,7 @@ void feed_buffer(struct spsc_ring *r, const uint8_t *buf, size_t len,
             // Ctrl-C was pressed while waiting
             if (!atomic_load(running)) return; // stop waiting
 
-            //Claude loves to sleep, again, probably we prefer to work as fast as possible and are fine with wasting some core.
+            //Claude loves to sleep, again, probably we prefer to work as fast as possible and are fine with wasting some core. But here the difference is more minimal, because this only affects the tests and their file reading speed.
             //This sleep at least doesn't have the risk of losing data, but it is possibly late with it.
             usleep(50);
         }

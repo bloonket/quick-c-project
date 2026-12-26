@@ -7,6 +7,8 @@ Less of a term jungle to say it: A translator for a datastream coming from an un
 
 From my understanding, the code should be as fast, accurate and predicatble as possible for maximum stability and usability, so my comments will be regarding that in addition to showing my understanding of the code.
 
+ps. there is a small difference on how the tests work vs actual run, which is a choice from the AI. The tests just wait when the ring is full during the tests, which isn't something that happens during normal run, because the datastream can't wait, but the way the tests have been setup with files can.
+
 ---
 
 AI description + run instrcutions, not done by me, but gives good info of what was done(or at least attempted here) 
@@ -52,3 +54,16 @@ a feed through it. Run `make clean` before returning to a normal build.
 A focused prototype, not production HFT. The book is top-of-book only, and the
 consumer sleeps when idle instead of busy-polling. FIX parsing, epoll/kqueue
 and real exchange protocols are future work.
+
+## PS: replay and tests behave differently from live UDP
+
+The difference is what happens when the ring is full:
+
+- **Live UDP** throws the message away and counts it as `dropped`, because
+  network packets keep coming whether we are ready or not.
+- **Replay** waits for free space, because a file can wait. That way nothing is
+  lost and every run gives the same result.
+- **`make test`** only tests the ring itself, and tries again until there is room.
+
+So neither replay nor `make test` covers the dropping. Everything else in a
+replay (decoding, ring, gap check, saving prices) is the same code as live.
