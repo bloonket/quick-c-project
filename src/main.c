@@ -33,14 +33,16 @@ static struct normalizer g_norm; // the results: book + counters
 // Stop flags, each set in one place and read in another. 
 // Atomic, so the change is guaranteed to be seen, because with a plain int it would be 
 // a data race and a loop might never notice it.
-static atomic_int g_running = 1; // g_running = 0: Ctrl-C was pressed, stop reading input.
+// An atomic bool would work here too instead of ints, its smaller too, but this probably looks more C like to the ai, clear regradless.
+// The naming of the running variable could imply more of booleaniness though, like is_running, still fine though, this is a nitpick.
+static atomic_int g_running = 1; // g_running = 0: Ctrl-C was pressed, stop reading input. 
 static atomic_int g_producer_done = 0; // g_producer_done = 1: nothing more will be pushed into the ring.
 
 // Runs on Ctrl-C. Only sets a flag, so the loops can finish cleanly and we still get the
 // summary. Without it, Ctrl-C would kill the program and lose what is left in the ring.
 static void on_sigint(int sig) { 
     (void)sig; // unused, avoids a compiler warning
-    atomic_store(&g_running, 0); // the only thing we do, because very little is safe to do in a signal handler
+    atomic_store(&g_running, 0); // the only thing we do, we don't want to do things like print that could intercept another print command and cause the program to hang.
 }
 
 // The second thread (consumer): empties the ring, naps, repeats.
@@ -51,7 +53,7 @@ static void *consumer_thread(void *arg) {
     for (;;) { // loop forever, the way out is the return below
         // Read the flag before emptying the ring. The other way round, a message could arrive
         // right after emptying and just before the flag is set, and it would be lost.
-        int done = atomic_load(&g_producer_done); // remember it for the check below
+        int done = atomic_load(&g_producer_done); // remember it for the check below, 
         while (spsc_pop(&g_ring, &m) == 0) norm_apply(&g_norm, &m); // 0 = got a message, keep going until the ring is empty
         if (done) return NULL; // nothing more is coming and the ring is empty, so the thread ends
         usleep(100); // don't burn a whole CPU core while waiting. Real low-latency systems often do, to react faster
