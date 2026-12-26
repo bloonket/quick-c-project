@@ -1,0 +1,51 @@
+# Builds and tests on Linux for every push. Pushing a version tag (like v1.0) also publishes
+# the ready-to-run downloads on the Releases page.
+name: linux
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make asan
+      # -static puts everything into the one file, so it runs on any Linux distro
+      - run: make clean && make all test LDFLAGS="-pthread -static"
+      - run: python3 tools/gen_feed.py --out feed.bin --count 10000
+      - name: Replay must give the exact expected output
+        run: |
+          ./project --replay feed.bin | tee out.txt
+          grep -qx "symbols=8 msgs=10000 gaps=18 rejected=0" out.txt
+          grep -qx "dropped=0 malformed=0" out.txt
+      - run: tar -czf project-linux-${{ matrix.arch }}.tar.gz project tools/gen_feed.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project-linux-${{ matrix.arch }}
+          path: project-linux-${{ matrix.arch }}.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" *.tar.gz --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
