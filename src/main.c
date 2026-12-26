@@ -83,7 +83,12 @@ static int run_udp(uint16_t port, struct feed_stats *st) {
             rc = -1; // remember that it failed, we can't print the error yet, because the socket has to be closed first, and then return it.
             break; // leave the loop, but still close the socket below
         }
-        feed_buffer(&g_ring, buf, (size_t)n, FULL_DROP, &g_running, st); //take the n bytes that were recieved, cut them onto messages, and put them to the ring. If the ring is full, throw the message away with FULL_DROP?? doesn
+        //take the n bytes that were recieved, cut them onto messages, and put them to the ring. 
+        // If the ring is full, throw the message away with FULL_DROP and count it. 
+        // Not everything can be caught always, so we prefer to know when we miss something 
+        // rahter than it getting lost in the buffer or elsewhere.
+        // BUT if we miss a delete, or 
+        feed_buffer(&g_ring, buf, (size_t)n, FULL_DROP, &g_running, st); 
     }
     close(fd); // give the socket back to the OS
     return rc; // tell main how it went
@@ -106,14 +111,15 @@ int main(int argc, char **argv) {
     // Port to listen on. Ports go from 0 to 65535, which is exactly what 16 bits can hold
     uint16_t port = 0;
     // strcmp returns 0 when the strings are equal, so !strcmp means "they match"
+    // process of deciding if we want to replay, like as in testing, or do the reaal process of opening up the socket
     if (!strcmp(argv[1], "--replay")) {
         replay = argv[2]; // the text after --replay is the file path
     } else if (!strcmp(argv[1], "--udp")) { // not a replay, so is it live mode?
         // strtol turns the text into a number, and points end at the first character it could
         // not use. "9999" stops at the end of the text ('\0'), "99abc" stops at 'a' = rejected
         char *end; // strtol fills this in
-        long v = strtol(argv[2], &end, 10); // 10 = normal decimal numbers
-        if (*end != '\0' || v < 1 || v > 65535) { // leftover text, or not a valid port. Port 0 would mean "pick any"
+        long v = strtol(argv[2], &end, 10); // 10, to read in base 10
+        if (*end != '\0' || v < 1 || v > 65535) { // check that the gotten port is in range, and not unrealistic
             fprintf(stderr, "invalid port: %s\n", argv[2]); // show what was typed, so the typo is easy to spot
             return 2; // 2 means used wrong
         }
@@ -130,7 +136,7 @@ int main(int argc, char **argv) {
     sigemptyset(&sa.sa_mask); // don't block any extra signals while it runs
     sigaction(SIGINT, &sa, NULL); // switch it on. NULL = we don't need the old setting
 
-    // Start with an empty ring and an empty book. Has to happen before the second thread starts
+    // Start with an empty ring and an empty book. Has to happen before the second thread starts, since the second thread assumes the ring exists already.
     spsc_init(&g_ring); // & = pass the address, so the original is changed and not a copy
     norm_init(&g_norm); // same here
 
@@ -160,6 +166,6 @@ int main(int argc, char **argv) {
 
     // The consumer has exited, so g_norm is safe to read from this thread
     norm_print_summary(&g_norm); // step 3
-    printf("dropped=%" PRIu64 " malformed=%" PRIu64 "\n", st.dropped, st.malformed); // losses on our side, counted before the book
-    return rc == 0 ? 0 : 1; // exit code: scripts can check if it worked
+    printf("dropped=%" PRIu64 " malformed=%" PRIu64 "\n", st.dropped, st.malformed); //  the messages we didn't catch, aka how many dropped due to ring being full, and how many couldn't be read due to them being malformed.
+    return rc == 0 ? 0 : 1; 
 }
