@@ -53,10 +53,14 @@ static void *consumer_thread(void *arg) {
     for (;;) { // loop forever, the way out is the return below
         // Read the flag before emptying the ring. The other way round, a message could arrive
         // right after emptying and just before the flag is set, and it would be lost.
-        int done = atomic_load(&g_producer_done); // remember it for the check below, 
+        int done = atomic_load(&g_producer_done); // giving pointer to the atomic_load, it can load the value safely even if main is changning it at the moment. The done itself is just an int copy of the value, so it only changes when the loop runs and updates the copy of the original value, and we can empty the ring in time.
         while (spsc_pop(&g_ring, &m) == 0) norm_apply(&g_norm, &m); // 0 = got a message, keep going until the ring is empty
-        if (done) return NULL; // nothing more is coming and the ring is empty, so the thread ends
-        usleep(100); // don't burn a whole CPU core while waiting. Real low-latency systems often do, to react faster
+        if (done) return NULL; // nothing more is coming and the ring is empty, so the thread ends. 
+        // Claude is fan of making this sleep to just not burn CPU while idle, silly thing to do in a demonstration, 
+        // I would assume real low-latency systems don't sleep like this, due to them having to react as fast as possible. 
+        // Important data can be missed while asleep, the code is literally made to be as fast as possible to catch everything important as efficiently and accurately as possible.
+        // Also this project isn't so heavy that it would crash anything, just max out the CPU and potential of catching data exactly when it arrives
+        usleep(100); 
     }
 }
 
@@ -64,21 +68,22 @@ static void *consumer_thread(void *arg) {
 // to feed_buffer, which decodes them and pushes them into the ring. Runs until Ctrl-C.
 static int run_udp(uint16_t port, struct feed_stats *st) { 
     int fd = udp_open(port); // fd = the number the OS gives our socket
-    if (fd < 0) return -1; // udp_open already printed the reason
+    if (fd < 0) return -1; // No error message here, because udp_open already printed the reason
     fprintf(stderr, "listening on udp port %u, Ctrl-C to stop\n", (unsigned)port); // stderr, so status messages don't mix with the results
 
-    int rc = 0; // result: 0 = fine so far
+    int rc = 0; // result: 0 = fine so far, -1 would be error, and rc means return code
     uint8_t buf[65536]; // bigger than any UDP packet, so nothing gets cut off, could be just exactly the size of biggest possible buffer, but defenietly bigger is fine too.
     while (atomic_load(&g_running)) { // until Ctrl-C
         ssize_t n = recvfrom(fd, buf, sizeof(buf), 0, NULL, NULL); // waits for one packet, n = its size in bytes. NULLs = we don't need to know who sent it
         if (n < 0) { // ssize_t can be negative (size_t can't), which is how errors are reported
             // Not real errors: EAGAIN/EWOULDBLOCK = timed out, EINTR = interrupted by a signal
+            // nothing arriving or interrupted by a signla is not an error we care about, any other error is sign of something being broken, which we do want
             if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
             perror("recvfrom"); // a real error: print the reason
-            rc = -1; // remember that it failed
+            rc = -1; // remember that it failed, we can't print the error yet, because the socket has to be closed first, and then return it.
             break; // leave the loop, but still close the socket below
         }
-        feed_buffer(&g_ring, buf, (size_t)n, FULL_DROP, &g_running, st); // FULL_DROP: live data can't wait. The cast is safe, n isn't negative here
+        feed_buffer(&g_ring, buf, (size_t)n, FULL_DROP, &g_running, st); //take the n bytes that were recieved, cut them onto messages, and put them to the ring. If the ring is full, throw the message away with FULL_DROP?? doesn
     }
     close(fd); // give the socket back to the OS
     return rc; // tell main how it went
@@ -96,6 +101,7 @@ int main(int argc, char **argv) {
     if (argc != 3) return usage(argv[0]);
 
     // Path of the recorded file to replay. NULL means no file, so use UDP
+    // The recorded file is for the tests and keeping the tests consistent
     const char *replay = NULL;
     // Port to listen on. Ports go from 0 to 65535, which is exactly what 16 bits can hold
     uint16_t port = 0;
