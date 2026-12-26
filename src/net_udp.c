@@ -31,7 +31,9 @@ void feed_buffer(struct spsc_ring *r, const uint8_t *buf, size_t len,
             // Ctrl-C was pressed while waiting
             if (!atomic_load(running)) return; // stop waiting
 
-            usleep(50); // give the consumer a moment to make room, then try again.
+            //Claude loves to sleep, again, probably we prefer to work as fast as possible and are fine with wasting some core.
+            //This sleep at least doesn't have the risk of losing data, but it is possibly late with it.
+            usleep(50);
         }
     }
     // Leftover bytes that don't make a full message which means it was cut off
